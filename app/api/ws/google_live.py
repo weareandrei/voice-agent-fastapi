@@ -214,9 +214,15 @@ async def forward_gemini_messages(
         except Exception as exc:  # noqa: BLE001
             if stop.is_set():
                 break
-            logger.exception("Live receive loop error: %s", exc)
-            await send_json(ws, {"type": "error", "message": str(exc)})
-            await asyncio.sleep(0.05)
+            # Gemini Live socket is dead (e.g. 1008 aborted). Do not retry receive —
+            # that just spams the client with the same error forever.
+            logger.exception("Live receive loop ended: %s", exc)
+            try:
+                await send_json(ws, {"type": "error", "message": str(exc)})
+                await send_json(ws, {"type": "state", "value": "idle"})
+            except Exception:  # noqa: BLE001
+                pass
+            break
 
 
 async def seed_live_after_continue_link(
